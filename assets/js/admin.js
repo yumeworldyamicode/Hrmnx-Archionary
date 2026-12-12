@@ -15,7 +15,7 @@ function parseReferences(raw){
 }
 for(const [formId,table,statusId,load,type] of [['honour-form','archionary_honours','honour-status',loadHonours,'honour'],['dictionary-form','archionary_dictionary_entries','dictionary-status',loadDictionary,'dictionary'],['special-form','archionary_special_pages','special-status',loadSpecial,null],['docs-form','archionary_docs','docs-status',loadDocs,'doc']]){
  const form=$('#'+formId);form.addEventListener('submit',async e=>{
-  e.preventDefault();if(formId==='docs-form')docsBody.value=docsEditor.innerHTML;
+  e.preventDefault();if(formId==='docs-form'){docsBody.value=docsEditor.innerHTML;if(!docsEditor.innerText.trim()){$('#'+statusId).textContent='Please add document text.';return;}}
   const p=formPayload(form),refs=parseReferences(p.references);delete p.references;p.created_by=user.id;
   const {data,error}=await db.from(table).insert(p).select('id').single();
   if(error){$('#'+statusId).textContent=error.message;return;}
