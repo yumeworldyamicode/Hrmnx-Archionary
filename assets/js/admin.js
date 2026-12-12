@@ -7,15 +7,14 @@ document.addEventListener('DOMContentLoaded',()=>{const cfg=window.ARCHIONARY_SU
   const contentId=b.dataset.refManage,type=b.dataset.refType;
   const {data:existing,error}=await db.from('archionary_references').select('label,url').eq('content_type',type).eq('content_id',contentId).order('created_at');
   if(error){alert(error.message);return;}
-  const raw=(existing||[]).map(item=>item.label+' | '+item.url).join('\n');
-  const value=prompt('Add or edit references. Enter one per line as: label | URL',raw);
-  if(value===null)return;
-  const refs=parseReferences(value);
-  if(value.trim()&&!refs.length){alert('No valid references found. Use: label | https://example.com');return;}
-  const removed=await db.from('archionary_references').delete().eq('content_type',type).eq('content_id',contentId);
-  if(removed.error){alert(removed.error.message);return;}
-  if(refs.length){const saved=await db.from('archionary_references').insert(refs.map(item=>({content_type:type,content_id:contentId,label:item.label,url:item.url})));if(saved.error){alert(saved.error.message);return;}}
-  alert('References saved.');
+  openReferenceModal((existing||[]).map(item=>item.label+' | '+item.url).join('\n'),async value=>{
+   const refs=parseReferences(value);
+   if(value.trim()&&!refs.length){setReferenceModalError('No valid references found. Use one line per reference: label | https://example.com');return false;}
+   const removed=await db.from('archionary_references').delete().eq('content_type',type).eq('content_id',contentId);
+   if(removed.error){setReferenceModalError(removed.error.message);return false;}
+   if(refs.length){const saved=await db.from('archionary_references').insert(refs.map(item=>({content_type:type,content_id:contentId,label:item.label,url:item.url})));if(saved.error){setReferenceModalError(saved.error.message);return false;}}
+   return true;
+  });
  }));
 }
 async function loadBy(table,box){const {data,error}=await db.from(table).select('*').order('created_at',{ascending:false});if(error){$(box).textContent=error.message;return;}renderRows(data,box,table);}async function loadHonours(){loadBy('archionary_honours','#honour-list');}async function loadDictionary(){loadBy('archionary_dictionary_entries','#dictionary-list');}async function loadSpecial(){loadBy('archionary_special_pages','#special-list');}async function loadDocs(){loadBy('archionary_docs','#docs-admin-list');}function formPayload(form){const f=new FormData(form),p={};for(const [k,v] of f.entries())p[k]=v;for(const el of form.querySelectorAll('input[type=checkbox]'))p[el.name]=el.checked;if(!p.slug&&p.title)p.slug=p.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'');return p;}const docsEditor=$('#docs-body-editor'),docsBody=$('#docs-form [name="body"]');
@@ -27,6 +26,25 @@ if(docsEditor&&docsBody){
  }));
  docsEditor.addEventListener('input',()=>docsBody.value=docsEditor.innerHTML);
 }
+
+function ensureReferenceModal(){
+ if(document.getElementById('reference-editor-modal'))return;
+ const modal=document.createElement('div');modal.id='reference-editor-modal';modal.className='reference-modal';modal.hidden=true;
+ modal.innerHTML='<div class="reference-modal-backdrop" data-reference-close></div><section class="reference-modal-panel" role="dialog" aria-modal="true" aria-labelledby="reference-modal-title"><button type="button" class="reference-modal-close" data-reference-close aria-label="Close">×</button><p class="eyebrow">ARCHIONARY / SOURCES</p><h2 id="reference-modal-title">Edit references.</h2><p class="reference-modal-help">Add one reference per line using <strong>label | URL</strong>. Existing references are shown below and can be edited or removed.</p><textarea id="reference-modal-input" rows="9" spellcheck="false" placeholder="Official website | https://example.com"></textarea><p id="reference-modal-error" class="form-note" role="alert"></p><div class="reference-modal-actions"><button type="button" class="button-outline" data-reference-close>Cancel</button><button type="button" class="button-dark" id="reference-modal-save">Save references</button></div></section>';
+ document.body.appendChild(modal);
+ modal.querySelectorAll('[data-reference-close]').forEach(b=>b.addEventListener('click',()=>{modal.hidden=true;}));
+ modal.addEventListener('click',e=>{if(e.target===modal)modal.hidden=true;});
+ modal.querySelector('#reference-modal-save').addEventListener('click',async()=>{
+  const save=modal._save;if(!save)return;
+  const button=modal.querySelector('#reference-modal-save');button.disabled=true;button.textContent='Saving…';
+  try{const done=await save(modal.querySelector('#reference-modal-input').value);if(done){modal.hidden=true;button.textContent='Save references';loadHonours();loadDictionary();loadDocs();}else button.textContent='Save references';}
+  catch(error){setReferenceModalError(error.message||'References could not be saved.');button.textContent='Save references';}
+  finally{button.disabled=false;}
+ });
+}
+function openReferenceModal(value,save){ensureReferenceModal();const modal=document.getElementById('reference-editor-modal');modal._save=save;modal.querySelector('#reference-modal-input').value=value;setReferenceModalError('');modal.hidden=false;modal.querySelector('#reference-modal-input').focus();}
+function setReferenceModalError(message){const el=document.getElementById('reference-modal-error');if(el)el.textContent=message||'';}
+
 function parseReferences(raw){
  return String(raw||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
   const i=line.indexOf('|');const label=(i<0?line:line.slice(0,i)).trim();const url=(i<0?'':line.slice(i+1)).trim();
