@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /account.html
+Disallow: /shimei-admin.html
+
+Sitemap: https://archionary.hrmnx.site/sitemap.xml
